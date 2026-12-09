@@ -13,14 +13,40 @@ const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function buyerDetails(input) {
   if (!input || ['name','email','phone','cpf'].some(key => typeof input[key] !== 'string')) return null;
   const name = input.name.trim();
-  const email = input.email.trim();
+  const email = input.email.trim().toLowerCase();
   const rawPhone = input.phone.replace(/\D/g, '');
   const phone = rawPhone.length <= 11 ? '55' + rawPhone : rawPhone;
   const cpf = input.cpf.replace(/\D/g, '');
   if (name.length < 3 || name.length > 120 || email.length > 254 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-      !/^55\d{10,11}$/.test(phone) || !/^\d{11}$/.test(cpf)) return null;
+      !/^55\d{10,11}$/.test(phone) || !validCpf(cpf)) return null;
   return { name, email, phone, cpf };
+}
+
+function validCpf(cpf) {
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  const digits = [...cpf].map(Number);
+  return [9, 10].every(count => {
+    const sum = digits.slice(0, count).reduce((total, digit, index) => total + digit * (count + 1 - index), 0);
+    return ((sum * 10) % 11) % 10 === digits[count];
+  });
+}
+
+function validationFields(errors) {
+  if (!errors || typeof errors !== 'object') return [];
+  const paths = new Set();
+  const visit = (value, prefix, depth) => {
+    if (depth > 4 || !value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value)) {
+      const path = (prefix ? prefix + '.' + key : key).toLowerCase().replace(/\[(\d+)\]/g, '.$1');
+      if (/^(name|email|phone|cpf|amount|items(?:\.\d+(?:\.(?:id|value|quantity))?)?)$/.test(path)) {
+        if (!child || typeof child !== 'object' || (Array.isArray(child) && child.every(item => typeof item === 'string'))) paths.add(path);
+      }
+      visit(child, path, depth + 1);
+    }
+  };
+  visit(errors, '', 0);
+  return [...paths].slice(0, 15);
 }
 
 export function discountedItems(games, total, subtotal) {
@@ -50,6 +76,7 @@ async function fruitfy(path, payload) {
     const error = new Error('Fruitfy request failed');
     error.providerStatus = response.status;
     error.providerCode = result ? 'json_response' : 'non_json_response';
+    if (response.status === 422) error.validationFields = validationFields(result?.errors);
     throw error;
   }
   return result.data;

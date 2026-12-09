@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const publicDir = fileURLToPath(new URL('./public', import.meta.url));
 const catalog = JSON.parse(await readFile(new URL('./catalog.json', import.meta.url), 'utf8'));
+const catalogRevision = createHash('sha256').update(JSON.stringify(catalog)).digest('hex').slice(0, 12);
 const types = {
   html: 'text/html; charset=utf-8',
   jpg: 'image/jpeg',
@@ -57,7 +58,7 @@ const attemptLifetime = 60 * 60 * 1000;
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    if (pathname === '/api/pix/config' && request.method === 'GET') return reply(response, 200, {demo: demoEnabled, mode: pixMode, productDiagnostics: true});
+    if (pathname === '/api/pix/config' && request.method === 'GET') return reply(response, 200, {demo: demoEnabled, mode: pixMode, productDiagnostics: true, catalogRevision});
     if (pathname === '/api/pix/status' && request.method === 'POST') {
       const tracking = request.headers['x-pix-tracking'];
       try {

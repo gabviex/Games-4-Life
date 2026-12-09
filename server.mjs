@@ -57,7 +57,7 @@ const attemptLifetime = 60 * 60 * 1000;
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    if (pathname === '/api/pix/config' && request.method === 'GET') return reply(response, 200, {demo: demoEnabled, mode: pixMode});
+    if (pathname === '/api/pix/config' && request.method === 'GET') return reply(response, 200, {demo: demoEnabled, mode: pixMode, productDiagnostics: true});
     if (pathname === '/api/pix/status' && request.method === 'POST') {
       const tracking = request.headers['x-pix-tracking'];
       try {

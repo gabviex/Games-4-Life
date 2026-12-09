@@ -30,12 +30,24 @@ function quote(ids) {
   return {subtotal, discount, total: Math.round(subtotal * (100 - discount) / 100)};
 }
 
-function rejectionMessage(fields = []) {
+function rejectionMessage(fields, products) {
+  fields ??= [];
   const labels = {name: 'nome', email: 'e-mail', phone: 'telefone', cpf: 'CPF'};
   const buyerFields = fields.filter(field => Object.hasOwn(labels, field));
   const issues = buyerFields.map(field => labels[field]);
   if (fields.some(field => field === 'amount' || /\.value$/.test(field))) issues.push('valor do pedido');
-  if (fields.some(field => field.startsWith('items') && !/\.value$/.test(field))) issues.push('cadastro dos produtos');
+  const reasons = {
+    inactive: 'produto inativo',
+    store_mismatch: 'produto vinculado a outra loja',
+    not_found: 'ID não encontrado',
+    invalid_format: 'formato do ID inválido',
+    unspecified: 'ID do produto recusado',
+  };
+  if (products.length) {
+    for (const product of products) issues.push(product.title + ' (' + reasons[product.reason] + ')');
+  } else if (fields.some(field => field.startsWith('items') && !/\.value$/.test(field))) {
+    issues.push('cadastro dos produtos');
+  }
   return issues.length ? 'A Fruitfy recusou: ' + issues.join(', ') + '.' :
     'A Fruitfy recusou o pedido e não informou qual campo foi rejeitado.';
 }
@@ -101,16 +113,19 @@ const server = createServer(async (request, response) => {
         if (!payment) return reply(response, 503, {message: 'O pagamento via Pix ainda está indisponível.'});
         return reply(response, 201, {...payment, total: order.total});
       } catch (error) {
+        const products = (error.productRejections ?? []).flatMap(({index, reason}) =>
+          games[index] ? [{title:games[index].title,reason}] : []);
         console.warn('[pix] Falha na criação', {
           http: error.providerStatus ?? null,
           code: error.providerCode ?? (error.name === 'TimeoutError' ? 'timeout' : 'connection_failed'),
           fields: error.validationFields ?? [],
+          products,
         });
         const rejected = error.providerStatus === 422;
         const denied = [401, 403].includes(error.providerStatus);
         if (rejected) attempts.delete(body.attempt);
         return reply(response, rejected ? 422 : 502, {
-          message: rejected ? rejectionMessage(error.validationFields) :
+          message: rejected ? rejectionMessage(error.validationFields, products) :
             denied ? 'A Fruitfy bloqueou ou recusou a conexão da loja. Nenhum código Pix foi exibido.' :
             'Não foi possível confirmar a criação da cobrança. Confira o painel antes de tentar novamente.',
         });

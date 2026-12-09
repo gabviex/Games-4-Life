@@ -49,6 +49,22 @@ function validationFields(errors) {
   return [...paths].slice(0, 15);
 }
 
+function productRejections(errors, fields) {
+  return fields.flatMap(field => {
+    const index = /^items\.(\d+)\.id$/.exec(field)?.[1];
+    if (index === undefined) return [];
+    const detail = errors[field] ?? errors.items?.[index]?.id;
+    const message = (Array.isArray(detail) ? detail : [detail]).filter(value => typeof value === 'string')
+      .join(' ').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    let reason = 'unspecified';
+    if (/inativ|inactive|desativ|unpublished|disabled/.test(message)) reason = 'inactive';
+    else if (/outra loja|another store|nao pertence|does not belong/.test(message)) reason = 'store_mismatch';
+    else if (/nao (existe|encontrad)|not found|does not exist/.test(message)) reason = 'not_found';
+    else if (/formato|format/.test(message)) reason = 'invalid_format';
+    return [{index:Number(index),reason}];
+  });
+}
+
 export function discountedItems(games, total, subtotal) {
   let allocated = 0, running = 0;
   return games.map(game => {
@@ -76,7 +92,10 @@ async function fruitfy(path, payload) {
     const error = new Error('Fruitfy request failed');
     error.providerStatus = response.status;
     error.providerCode = result ? 'json_response' : 'non_json_response';
-    if (response.status === 422) error.validationFields = validationFields(result?.errors);
+    if (response.status === 422) {
+      error.validationFields = validationFields(result?.errors);
+      error.productRejections = productRejections(result?.errors, error.validationFields);
+    }
     throw error;
   }
   return result.data;

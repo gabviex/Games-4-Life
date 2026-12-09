@@ -1,0 +1,20 @@
+Checkout Pix da Games 4Life
+
+Node.js 20 ou superior. Execute node server.mjs. O servidor atende localmente
+em http://127.0.0.1:3000. Configure HOST e PORT na hospedagem, com HTTPS.
+
+Teste sem pagamento: PIX_MODE=demo node server.mjs. Selecione GTA 4 e
+Resident Evil 4. A loja calcula um pedido único de R$ 12,58 e não envia dados
+à Fruitfy. Os demais jogos precisam dos respectivos IDs em catalog.json.
+
+Modo real: configure PIX_MODE=live, FRUITFY_TOKEN e FRUITFY_STORE_ID como
+variáveis do servidor. O checkout localiza o Pix copia e cola pelo formato, valida o checksum e
+confere o valor quando ele está presente no código. Se o provedor não
+retornar um código válido ou retornar mais de um código distinto, confira
+o pedido no painel antes de gerar outra cobrança.
+
+O checkout real usa os dados obrigatórios do comprador para criar o pedido
+e consulta seu status autenticado na Fruitfy. A entrega não é automática.
+A proteção contra reenvio é local ao processo e dura uma hora. Para operação
+com várias instâncias ou reinícios, use armazenamento persistente dos pedidos.
+Em caso de resposta ambígua, confira o painel antes de repetir a cobrança.

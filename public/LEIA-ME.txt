@@ -1,0 +1,50 @@
+GAMES 4LIFE - SITE (versão editável)
+====================================
+
+CONTEÚDO DA PASTA
+- index.html ......... o site inteiro (textos, estilos, cores, funções)
+- logo.webp .......... logo sem fundo (também usada como ícone da aba)
+- fonts/ ............. fontes Orbitron (títulos) e Rajdhani (textos), já embutidas
+                       (licença livre SIL OFL, arquivos OFL-*.txt)
+
+Mantenha os três itens sempre juntos, na mesma estrutura de pastas.
+Para ver o site: abra o index.html no navegador. Funciona até sem internet.
+Para editar: abra o index.html em um editor de texto (VS Code, Notepad++...).
+
+ONDE EDITAR (use Ctrl+F para achar)
+- Lista dos 33 jogos ........ const T=[
+- Cores das capas e neon ..... const COL={
+- Preço de cada jogo ......... const BASE=6.99
+- Faixas de desconto ......... const rate=   (2 jogos 10%, 3 jogos 20%, 5+ 30%)
+- Jogos do carrossel ......... const HERO=[
+- Mais vendidos .............. BEST=[
+- Mensagens do carrinho ...... const msgs=
+- Cores gerais do site ....... :root{   (--or = verde neon principal)
+- Ofertas .................... id="ofertas"
+- Vídeo ...................... id="video"
+- Provas sociais ............. id="provas"
+- Perguntas frequentes ....... id="faq"
+- Redes sociais .............. id="redes"
+- Rodapé e disposições ....... <footer>
+
+COMO COLOCAR...
+- Prints de vendas: troque o conteúdo de cada <div class="pf">...</div> por
+  <div class="pf"><img src="print1.jpg" alt=""></div>
+  (salve o print na mesma pasta do index.html)
+- Vídeo: troque o conteúdo de <div class="vid">...</div> por
+  <video src="video.mp4" controls playsinline></video>
+  ou pelo código de incorporação do YouTube (<iframe ...>).
+- Link do Facebook: procure por facebook.com/search e troque pelo link da página.
+
+FUNÇÕES INCLUÍDAS
+- Carrossel 3D em loop, automático (4 s) e arrastável com o dedo
+- Comprar no carrossel avança para o próximo jogo
+- Neon na cor de cada capa ao tocar; capas com profundidade
+- Jogo voando para o carrinho + vibração leve (Android)
+- Carrinho com desconto progressivo, barra de progresso e mensagem de urgência
+- Filtros por categoria, menu lateral, perguntas frequentes, disposições finais
+- Respeita "reduzir movimento" do celular
+
+OBSERVAÇÃO
+O botão "Pagar com Pix" é demonstrativo. Para receber pagamentos de verdade é
+preciso integrar um gateway de pagamento (servidor + webhook).

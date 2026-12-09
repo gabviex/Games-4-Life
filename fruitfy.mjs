@@ -1,0 +1,85 @@
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+
+import { findPixCode } from './pix-code.mjs';
+
+const token = process.env.FRUITFY_TOKEN;
+const store = process.env.FRUITFY_STORE_ID;
+const demo = process.env.PIX_MODE === 'demo';
+const enabled = process.env.PIX_MODE === 'live' && token && store;
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export function buyerDetails(input) {
+  if (!input || ['name','email','phone','cpf'].some(key => typeof input[key] !== 'string')) return null;
+  const name = input.name.trim();
+  const email = input.email.trim();
+  const rawPhone = input.phone.replace(/\D/g, '');
+  const phone = rawPhone.length <= 11 ? '55' + rawPhone : rawPhone;
+  const cpf = input.cpf.replace(/\D/g, '');
+  if (name.length < 3 || name.length > 120 || email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^55\d{10,11}$/.test(phone) || !/^\d{11}$/.test(cpf)) return null;
+  return { name, email, phone, cpf };
+}
+
+export function discountedItems(games, total, subtotal) {
+  let allocated = 0, running = 0;
+  return games.map(game => {
+    running += game.price;
+    const next = Math.round(running * total / subtotal);
+    const value = next - allocated;
+    allocated = next;
+    return { id: game.fruitfyId, value, quantity: 1 };
+  });
+}
+
+async function fruitfy(path, payload) {
+  const response = await fetch('https://api.fruitfy.io/api/' + path, {
+    method: payload ? 'POST' : 'GET',
+    headers: {
+      Authorization: 'Bearer ' + token, 'Store-Id': store,
+      'Content-Type': 'application/json', Accept: 'application/json',
+    },
+    body: payload ? JSON.stringify(payload) : undefined,
+    signal: AbortSignal.timeout(12000),
+    redirect: 'error',
+  });
+  const result = await response.json();
+  if (!response.ok || result.success !== true || !result.data) {
+    const error = new Error('Fruitfy request failed');
+    error.providerStatus = response.status;
+    throw error;
+  }
+  return result.data;
+}
+
+function signature(value) {
+  return createHmac('sha256', token).update('games4life-pix:' + value).digest('base64url');
+}
+
+export const demoEnabled = demo;
+
+export async function createPix(buyer, items, total) {
+  if (demo) return { demo: true, orderId: randomUUID(), status: 'waiting_payment' };
+  if (!enabled) return null;
+  const data = await fruitfy('pix/charge', {...buyer, items});
+  const uuid = data.order_uuid;
+  const code = findPixCode(data, total);
+  if (!uuidPattern.test(uuid) || !code) {
+    throw new Error('Unexpected Fruitfy response');
+  }
+  const value = uuid + '.' + total;
+  return { orderId: uuid, code, status: 'waiting_payment', tracking: value + '.' + signature(value) };
+}
+
+export async function pixStatus(tracking) {
+  if (!enabled || typeof tracking !== 'string') return null;
+  const [uuid, cents, proof, extra] = tracking.split('.');
+  if (extra !== undefined || !uuidPattern.test(uuid) || !/^\d{1,9}$/.test(cents) ||
+      !/^[\w-]{43}$/.test(proof)) return null;
+  const expected = signature(uuid + '.' + cents);
+  if (!timingSafeEqual(Buffer.from(proof), Buffer.from(expected))) return null;
+  const order = await fruitfy('order/' + uuid);
+  if (order.uuid !== uuid || order.payment_method !== 'pix' || order.total_gross_amount !== Number(cents) ||
+      (order.status === 'paid' && order.total_paid_amount !== Number(cents))) throw new Error('Unexpected order');
+  return { status: order.status };
+}

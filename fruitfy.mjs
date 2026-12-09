@@ -2,10 +2,12 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { findPixCode } from './pix-code.mjs';
 
-const token = process.env.FRUITFY_TOKEN;
-const store = process.env.FRUITFY_STORE_ID;
-const demo = process.env.PIX_MODE === 'demo';
-const enabled = process.env.PIX_MODE === 'live' && token && store;
+const token = process.env.FRUITFY_TOKEN?.trim();
+const store = process.env.FRUITFY_STORE_ID?.trim();
+const mode = process.env.PIX_MODE?.trim();
+const demo = mode === 'demo';
+const enabled = mode === 'live' && Boolean(token && store);
+export const pixMode = demo ? 'demo' : enabled ? 'live' : 'disabled';
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function buyerDetails(input) {
@@ -43,10 +45,11 @@ async function fruitfy(path, payload) {
     signal: AbortSignal.timeout(12000),
     redirect: 'error',
   });
-  const result = await response.json();
-  if (!response.ok || result.success !== true || !result.data) {
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success !== true || !result.data) {
     const error = new Error('Fruitfy request failed');
     error.providerStatus = response.status;
+    error.providerCode = result ? 'json_response' : 'non_json_response';
     throw error;
   }
   return result.data;
@@ -65,7 +68,9 @@ export async function createPix(buyer, items, total) {
   const uuid = data.order_uuid;
   const code = findPixCode(data, total);
   if (!uuidPattern.test(uuid) || !code) {
-    throw new Error('Unexpected Fruitfy response');
+    const error = new Error('Unexpected Fruitfy response');
+    error.providerCode = !uuidPattern.test(uuid) ? 'missing_order_uuid' : 'invalid_pix_code';
+    throw error;
   }
   const value = uuid + '.' + total;
   return { orderId: uuid, code, status: 'waiting_payment', tracking: value + '.' + signature(value) };
@@ -82,4 +87,9 @@ export async function pixStatus(tracking) {
   if (order.uuid !== uuid || order.payment_method !== 'pix' || order.total_gross_amount !== Number(cents) ||
       (order.status === 'paid' && order.total_paid_amount !== Number(cents))) throw new Error('Unexpected order');
   return { status: order.status };
+}
+
+if (mode === 'live' && !enabled) {
+  const missing = [!token && 'FRUITFY_TOKEN', !store && 'FRUITFY_STORE_ID'].filter(Boolean);
+  console.warn('[pix] Configuração incompleta:', missing.join(', '));
 }

@@ -489,7 +489,12 @@ async function requestPix(button){
   try{
     const response=await fetch("./api/pix/config");
     if(!response.ok) throw Error();
-    pixDemo=(await response.json()).demo;
+    const config=await response.json();
+    if(config.mode==="disabled"){
+      message.textContent="O pagamento via Pix ainda não foi ativado nesta loja.";
+      return;
+    }
+    pixDemo=config.demo;
     pixOrder={ids,attempt:crypto.randomUUID(),tracking:null};
     $("pix-form").reset();
     $("pix-form").hidden=false;

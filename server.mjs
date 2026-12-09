@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { buyerDetails, createPix, discountedItems, pixStatus, demoEnabled } from './fruitfy.mjs';
+import { buyerDetails, createPix, discountedItems, pixStatus, demoEnabled, pixMode } from './fruitfy.mjs';
 import { createReadStream } from 'node:fs';
 import { stat, readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
@@ -35,7 +35,7 @@ const attemptLifetime = 60 * 60 * 1000;
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    if (pathname === '/api/pix/config' && request.method === 'GET') return reply(response, 200, {demo: demoEnabled});
+    if (pathname === '/api/pix/config' && request.method === 'GET') return reply(response, 200, {demo: demoEnabled, mode: pixMode});
     if (pathname === '/api/pix/status' && request.method === 'POST') {
       const tracking = request.headers['x-pix-tracking'];
       try {
@@ -65,6 +65,9 @@ const server = createServer(async (request, response) => {
       if (games.some(game => !game.fruitfyId)) {
         return reply(response, 422, {message: 'Neste momento, o Pix está disponível para GTA 4 e Resident Evil 4.'});
       }
+      if (pixMode === 'disabled') {
+        return reply(response, 503, {message: 'O pagamento via Pix ainda não foi ativado nesta loja.'});
+      }
       const buyer = demoEnabled ? {} : buyerDetails(body.buyer);
       if (!buyer) return reply(response, 422, {message: 'Confira nome, e-mail, telefone e CPF.'});
       if (typeof body.attempt !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.attempt)) {
@@ -88,10 +91,16 @@ const server = createServer(async (request, response) => {
         if (!payment) return reply(response, 503, {message: 'O pagamento via Pix ainda está indisponível.'});
         return reply(response, 201, {...payment, total: order.total});
       } catch (error) {
+        console.warn('[pix] Falha na criação', {
+          http: error.providerStatus ?? null,
+          code: error.providerCode ?? (error.name === 'TimeoutError' ? 'timeout' : 'connection_failed'),
+        });
         const rejected = error.providerStatus === 422;
+        const denied = [401, 403].includes(error.providerStatus);
         if (rejected) attempts.delete(body.attempt);
         return reply(response, rejected ? 422 : 502, {
           message: rejected ? 'A Fruitfy recusou os dados ou valores do pedido.' :
+            denied ? 'A Fruitfy bloqueou ou recusou a conexão da loja. Nenhum código Pix foi exibido.' :
             'Não foi possível confirmar a criação da cobrança. Confira o painel antes de tentar novamente.',
         });
       }
